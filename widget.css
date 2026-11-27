@@ -61,3 +61,5 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ac)}
 .ma{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .mp label{display:flex;flex-direction:column;gap:4px;color:var(--mu);font-size:12px}
 @media(max-width:560px){.rw{grid-template-columns:auto 1fr}.rr{grid-column:2}}
+
+.mf.w dd{white-space:pre-wrap;line-height:1.55;max-height:240px;overflow:auto;font-weight:400}
