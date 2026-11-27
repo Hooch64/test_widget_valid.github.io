@@ -17,7 +17,7 @@ const W = {
   ligne: ['lignereferentiel', 'idreferentiel'],
   auteur: ['auteur', 'demandeur'],
   email: ['emaildemandeur', 'emailauteur'],
-  date: ['datedemande'],
+  date: ['datedemande', 'datedelademande', 'datecreation'],
   dateDec: ['datedecision'],
   arbitre: ['arbitrepar', 'validepar']
 };
@@ -36,7 +36,7 @@ const base = c => c.type.split(':')[0];
 const isEmpty = (c, v) => v == null || v === '' || (/^Ref/.test(c.type) && !v) || (Array.isArray(v) && !arr(v).length);
 
 let DC = [], RC = [], WC = {}, DS = {}, MAP = [], REFL = {}, ROW = new Map(), LIST = [], IDC = null;
-let TAB = 'pending', SEL = new Set(), Q = '', MODAL = null, BUSY = false, TOAST = null, FATAL = null, TOK = null, TOKT = 0, TM = null;
+let SORT = 'date', ASC = false, TAB = 'pending', SEL = new Set(), Q = '', MODAL = null, BUSY = false, TOAST = null, FATAL = null, TOK = null, TOKT = 0, TM = null;
 
 function show(c, v) {
   const t = c.type;
@@ -76,7 +76,7 @@ async function load() {
       r._st = s === ST.done || s === ST.fix ? s : ST.pending;
       r._t = lab(r, DS.titreP) || lab(r, DS.titreT) || 'Demande n°' + r.id;
       r._sub = [lab(r, DS.dg), lab(r, DS.dir)].filter(Boolean).join(' / ');
-      r._by = lab(r, WC.auteur); r._dt = lab(r, WC.date); r._mo = lab(r, WC.motif);
+      r._by = lab(r, WC.auteur); r._dt = lab(r, WC.date); r._dd = WC.date && typeof r[WC.date.colId] === 'number' ? fd(r[WC.date.colId]) : r._dt; r._mo = lab(r, WC.motif);
       r._nv = newVals(r);
       r._h = [r._t, r._sub, r._by, r._st, ...MAP.map(m => show(m.d, r[m.d.colId]))].join(' ').toLowerCase();
       ROW.set(r.id, r); return r;
@@ -95,7 +95,16 @@ function newVals(r) {
   return out;
 }
 
-const visible = () => LIST.filter(r => (TAB === 'all' || r._st === ST[TAB]) && (!Q || r._h.includes(Q.toLowerCase()))).sort((a, b) => b.id - a.id);
+const SORTS = [['date', 'Date de la demande'], ['by', 'Demandeur'], ['st', 'État'], ['titre', 'Titre'], ['sub', 'Direction'], ['nv', 'Nouvelles valeurs']];
+const defAsc = k => !['date', 'nv'].includes(k);   // date et nouvelles valeurs : décroissant par défaut
+const dv = r => WC.date ? Number(r[WC.date.colId]) || 0 : 0;
+function cmp(a, b) {
+  const L = (x, y) => (x || '').localeCompare(y || '', 'fr', {numeric: true});
+  const x = SORT === 'date' ? dv(a) - dv(b) : SORT === 'by' ? L(a._by, b._by) : SORT === 'st' ? [ST.pending, ST.fix, ST.done].indexOf(a._st) - [ST.pending, ST.fix, ST.done].indexOf(b._st)
+    : SORT === 'titre' ? L(a._t, b._t) : SORT === 'sub' ? L(a._sub, b._sub) : a._nv.length - b._nv.length;
+  return (x || a.id - b.id) * (ASC ? 1 : -1);
+}
+const visible = () => LIST.filter(r => (TAB === 'all' || r._st === ST[TAB]) && (!Q || r._h.includes(Q.toLowerCase()))).sort(cmp);
 const cls = s => s === ST.done ? 'ok' : s === ST.fix ? 'fx' : 'pd';
 const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 
@@ -104,6 +113,8 @@ function render() {
   const cnt = k => LIST.filter(r => r._st === ST[k]).length;
   $('#tabs').innerHTML = [['pending', 'En attente'], ['fix', 'À corriger'], ['done', 'Intégrées'], ['all', 'Toutes']].map(([k, l]) =>
     `<button class="tab${TAB === k ? ' on' : ''}" data-a="tab" data-v="${k}">${l}<b>${k === 'all' ? LIST.length : cnt(k)}</b></button>`).join('');
+  $('#so').innerHTML = SORTS.map(([k, l]) => `<option value="${k}"${k === SORT ? ' selected' : ''}>Trier par : ${l}</option>`).join('');
+  $('#dir').textContent = ASC ? '↑' : '↓'; $('#dir').title = ASC ? 'Ordre croissant' : 'Ordre décroissant';
   const vis = visible();
   $('#all').checked = vis.length > 0 && vis.every(r => SEL.has(r.id));
   const rs = [...SEL].map(id => ROW.get(id)).filter(Boolean), ok = rs.filter(r => r._st !== ST.done), fx = rs.filter(r => r._st === ST.fix);
@@ -117,7 +128,7 @@ function render() {
   $('#ls').innerHTML = vis.map(r => `<article class="rw${SEL.has(r.id) ? ' on' : ''}" data-a="open" data-v="${r.id}">
     <input type="checkbox" data-a="sel" data-v="${r.id}"${SEL.has(r.id) ? ' checked' : ''} aria-label="Sélectionner">
     <div class="rb"><div class="rt"><span class="st ${cls(r._st)}">${esc(r._st)}</span><h3>${esc(r._t)}</h3></div>
-    <p class="mu">${esc(r._sub)}</p><p class="mu">${r._by ? 'Demandé par ' + esc(r._by) : ''}${r._dt ? ' le ' + esc(r._dt) : ''}</p></div>
+    <p class="mu">${esc(r._sub)}</p><p class="mu">${r._by || r._dd ? 'Demandé' + (r._by ? ' par ' + esc(r._by) : '') + (r._dd ? ' le ' + esc(r._dd) : '') : ''}</p></div>
     <div class="rr">${r._nv.length ? `<span class="nw">${pl(r._nv.length, 'nouvelle')} valeur${r._nv.length > 1 ? 's' : ''}</span>` : ''}</div></article>`).join('')
     || '<div class="empty">Aucune demande dans cette vue.</div>';
   renderModal();
@@ -224,6 +235,7 @@ document.addEventListener('click', e => {
   else if (a === 'sel') { SEL.has(+v) ? SEL.delete(+v) : SEL.add(+v); }
   else if (a === 'all') { const vis = visible(), all = vis.every(r => SEL.has(r.id)); vis.forEach(r => all ? SEL.delete(r.id) : SEL.add(r.id)); }
   else if (a === 'clear') SEL.clear();
+  else if (a === 'dir') ASC = !ASC;
   else if (a === 'dismiss') TOAST = null;
   else if (a === 'open') MODAL = {t: 'detail', ids: [+v]};
   else if (a === 'ask') MODAL = {t: 'dialog', k, ids: ids()};
@@ -236,6 +248,7 @@ document.addEventListener('click', e => {
   render();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && MODAL && !BUSY) { MODAL = null; render(); } });
+$('#so').addEventListener('change', e => { SORT = e.target.value; ASC = defAsc(SORT); render(); });
 $('#q').addEventListener('input', e => { Q = e.target.value; SEL.clear(); render(); });
 
 grist.ready({requiredAccess: 'full'});
