@@ -9,20 +9,20 @@ const CFG = {
   autoId: true,                          // numérote la colonne ID du référentiel (max + 1) si elle est de type numérique
   states: {pending: "En attente d'approbation", done: 'Intégrée', fix: 'À corriger'}
 };
-// Colonnes de suivi de Demandes2 (noms acceptés, sans accents/espaces/casse). Elles ne sont jamais copiées dans le référentiel.
+// Colonnes de suivi de Demandes2, reconnues par leur nom (sans accents, espaces ni casse). Jamais copiées dans le référentiel.
 const W = {
-  etat: ['etatdemande', 'etatdelademande', 'statutdemande', 'statutdelademande'],
-  motif: ['motifrefus', 'motifderefus'],
-  notif: ['notifaenvoyer', 'notificationaenvoyer'],
-  ligne: ['lignereferentiel', 'idreferentiel'],
-  auteur: ['auteur', 'demandeur'],
-  email: ['emaildemandeur', 'emailauteur'],
-  date: ['datedemande', 'datedelademande', 'datecreation'],
-  dateDec: ['datedecision'],
-  arbitre: ['arbitrepar', 'validepar']
+  etat: [/^(etat|statut)(de)?(la)?demande$/],
+  motif: [/^motif(du|de)?(refus)?$/],
+  notif: [/^notif/],
+  ligne: [/^(ligne|id).*referentiel$/],
+  auteur: [/^(auteur|demandeur)$/],
+  email: [/^e?mail(du)?(demandeur|auteur)$/],
+  date: [/^date(de)?(la)?(demande|creation)$/],
+  dateDec: [/^date(de)?(la)?(decision|arbitrage)$/],
+  arbitre: [/^(arbitre|valide|decide)e?par$/]
 };
-// Colonnes utilisées pour l'affichage de la liste (restent copiées dans le référentiel)
-const D = {titreP: ['titrepublic'], titreT: ['titretechnique'], dg: ['dgproprietaire'], dir: ['directionproprietaire']};
+// Colonnes utilisées pour l'affichage de la liste (elles restent copiées dans le référentiel)
+const D = {titreP: [/^titrepublic$/], titreT: [/^titretechnique$/], dg: [/^dgproprietaire$/], dir: [/^directionproprietaire$/]};
 const ST = CFG.states;
 
 const $ = s => document.querySelector(s);
@@ -55,7 +55,7 @@ async function load() {
     if (!dem || !rf) throw new Error(`Table « ${!dem ? CFG.table : CFG.ref} » introuvable. Tables disponibles : ${TB.map(t => t.tableId).filter(x => !x.startsWith('_')).join(', ')}.`);
     const cols = t => CL.filter(c => c.parentId === t.id && !/^gristHelper_|^manualSort$/.test(c.colId)).map(c => { let wo = {}; try { wo = JSON.parse(c.widgetOptions || '{}'); } catch (e) {} return {...c, wo}; });
     DC = cols(dem); RC = cols(rf);
-    const find = (list, names) => list.find(c => names.includes(norm(c.colId)) || names.includes(norm(c.label)));
+    const find = (list, res) => list.find(c => res.some(re => re.test(norm(c.colId)) || re.test(norm(c.label))));
     WC = {}; Object.keys(W).forEach(k => { const c = find(DC, W[k]); if (c) WC[k] = c; });
     DS = {}; Object.keys(D).forEach(k => { const c = find(DC, D[k]); if (c) DS[k] = c; });
     if (!WC.etat) throw new Error(`Colonne d’état introuvable dans ${CFG.table} : créez une colonne « Etat_demande » (type Choix).`);
@@ -145,7 +145,8 @@ function renderModal() {
 function detail(r) {
   const fields = MAP.map(m => [m, r[m.d.colId]]).filter(([m, v]) => !isEmpty(m.d, v)).map(([m, v]) => {
     const s = show(m.d, v), isNew = r._nv.some(n => n.m === m);
-    return `<div class="mf${s.length > 90 ? ' w' : ''}"><dt>${esc(m.d.label)}</dt><dd>${esc(s)}${isNew ? '<i class="nwt">nouveau</i>' : ''}</dd></div>`;
+    const long = s.length > 60 || /\n/.test(s) || /description|commentaire|remarque|note|motif/i.test(m.d.label);  // texte long : pleine largeur
+    return `<div class="mf${long ? ' w' : ''}"><dt>${esc(m.d.label)}</dt><dd>${esc(s)}${isNew ? '<i class="nwt">nouveau</i>' : ''}</dd></div>`;
   }).join('');
   const act = r._st === ST.done ? `<span class="mu">Intégrée au référentiel${WC.ligne && r[WC.ligne.colId] ? ' (ligne n°' + esc(r[WC.ligne.colId]) + ')' : ''}.</span>` :
     `${r._st === ST.fix ? `<button class="gh" data-a="back" data-v="${r.id}">Repasser en attente</button>` : `<button class="btn ko" data-a="ask" data-k="refuse" data-v="${r.id}">Refuser</button>`}
