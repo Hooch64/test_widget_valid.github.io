@@ -5,6 +5,7 @@ const CFG = {
   subtitle: 'Vérifiez les demandes, puis intégrez-les au référentiel ou refusez-les avec un motif.',
   table: 'Demandes2',                    // ID de la table des demandes
   ref: 'Referentiel_des_teleservices',   // ID de la table du référentiel
+  mode: 'plugin',                        // 'plugin' = grist.getTable().create (recommandé) | 'rest' = fetch POST sur l'API REST
   autoChoices: true,                     // ajoute les nouvelles valeurs aux listes de choix du référentiel
   autoId: true,                          // numérote la colonne ID du référentiel (max + 1) si elle est de type numérique
   states: {pending: "En attente d'approbation", done: 'Intégrée', fix: 'À corriger'}
@@ -171,13 +172,20 @@ async function token() {
   if (!TOK || Date.now() > TOKT) { TOK = await grist.docApi.getAccessToken({readOnly: false}); TOKT = Date.now() + (TOK.ttlMsecs || 60000) - 5000; }
   return TOK;
 }
-async function post(fields) {  // API Grist : POST /tables/{table}/records
-  const t = await token();
-  const res = await fetch(`${t.baseUrl}/tables/${encodeURIComponent(CFG.ref)}/records?noparse=true`, {
-    method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + t.token}, body: JSON.stringify({records: [{fields}]})});
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || 'HTTP ' + res.status);
-  return j.records[0].id;
+async function post(fields) {  // crée la ligne dans le référentiel
+  if (CFG.mode === 'rest') {   // API REST Grist : POST /tables/{table}/records (jeton temporaire, soumis au CORS du serveur)
+    const t = await token();
+    let res;
+    try {
+      res = await fetch(`${t.baseUrl}/tables/${encodeURIComponent(CFG.ref)}/records?noparse=true&auth=${encodeURIComponent(t.token)}`,
+        {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({records: [{fields}]})});
+    } catch (e) { throw new Error('Requête réseau bloquée par le navigateur (CORS ou adresse de l’API inaccessible). Vérifiez le référentiel : la ligne a pu être créée malgré l’erreur. Utilisez CFG.mode = "plugin".'); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'HTTP ' + res.status);
+    return j.records[0].id;
+  }
+  const r = await grist.getTable(CFG.ref).create({fields});   // même action d'ajout, via l'API du widget (pas de CORS)
+  return (Array.isArray(r) ? r[0] : r).id;
 }
 async function addChoices(r) {
   const by = new Map();
