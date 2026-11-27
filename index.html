@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Validation des demandes</title>
+<link rel="stylesheet" href="widget.css">
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+</head>
+<body>
+<div id="app">
+  <header><h1 id="ttl"></h1><p class="mu" id="sub"></p></header>
+  <div id="toast"></div>
+  <div class="tbar"><nav id="tabs" class="tabs"></nav><input id="q" type="search" placeholder="Rechercher une demande, un demandeur…"></div>
+  <div class="sel"><label class="cl"><input type="checkbox" id="all" data-a="all"> Tout sélectionner</label><div id="bulk" class="bulk"></div></div>
+  <main id="ls" class="ls"><p class="mu" style="padding:24px">Chargement…</p></main>
+</div>
+<div class="ov" id="md" data-a="close" hidden></div>
+<div class="ov" id="busy" hidden><div class="mp sm"><div class="mb"><p id="bt">Traitement en cours…</p></div></div></div>
+<script src="widget.js"></script>
+</body>
+</html>
