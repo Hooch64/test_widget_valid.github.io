@@ -37,7 +37,7 @@ const base = c => c.type.split(':')[0];
 const isEmpty = (c, v) => v == null || v === '' || (/^Ref/.test(c.type) && !v) || (Array.isArray(v) && !arr(v).length);
 
 let DC = [], RC = [], WC = {}, DS = {}, MAP = [], REFL = {}, ROW = new Map(), LIST = [], IDC = null;
-let SORT = 'date', ASC = false, TAB = 'pending', SEL = new Set(), Q = '', MODAL = null, BUSY = false, TOAST = null, FATAL = null, TOK = null, TOKT = 0, TM = null;
+let SORT = 'date', ASC = false, TAB = 'pending', Q = '', MODAL = null, BUSY = false, TOAST = null, FATAL = null, TOK = null, TOKT = 0, TM = null;
 
 function show(c, v) {
   const t = c.type;
@@ -117,17 +117,9 @@ function render() {
   $('#so').innerHTML = SORTS.map(([k, l]) => `<option value="${k}"${k === SORT ? ' selected' : ''}>Trier par : ${l}</option>`).join('');
   $('#dir').textContent = ASC ? '↑' : '↓'; $('#dir').title = ASC ? 'Ordre croissant' : 'Ordre décroissant';
   const vis = visible();
-  $('#all').checked = vis.length > 0 && vis.every(r => SEL.has(r.id));
-  const rs = [...SEL].map(id => ROW.get(id)).filter(Boolean), ok = rs.filter(r => r._st !== ST.done), fx = rs.filter(r => r._st === ST.fix);
-  $('#bulk').innerHTML = rs.length ? `<span>${pl(rs.length, 'sélectionnée')}</span>
-    <button class="btn" data-a="ask" data-k="valid" data-v="bulk"${ok.length ? '' : ' disabled'}>Valider (${ok.length})</button>
-    <button class="btn ko" data-a="ask" data-k="refuse" data-v="bulk"${ok.length ? '' : ' disabled'}>Refuser (${ok.length})</button>
-    ${fx.length ? `<button class="gh" data-a="back" data-v="bulk">Repasser en attente (${fx.length})</button>` : ''}
-    <button class="gh" data-a="clear">Désélectionner</button>` : '';
   $('#toast').innerHTML = FATAL ? `<div class="bn err"><div><b>Impossible de charger les données.</b><br>${esc(FATAL)}</div></div>` : !TOAST ? '' :
     `<div class="bn ${TOAST.errs.length ? 'err' : 'good'}"><div><b>${pl(TOAST.ok, 'demande')} ${TOAST.verb}.</b>${TOAST.errs.length ? ` ${TOAST.errs.length} en échec :<ul>${TOAST.errs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div><button class="gh" data-a="dismiss">Fermer</button></div>`;
-  $('#ls').innerHTML = vis.map(r => `<article class="rw${SEL.has(r.id) ? ' on' : ''}" data-a="open" data-v="${r.id}">
-    <input type="checkbox" data-a="sel" data-v="${r.id}"${SEL.has(r.id) ? ' checked' : ''} aria-label="Sélectionner">
+  $('#ls').innerHTML = vis.map(r => `<article class="rw" data-a="open" data-v="${r.id}">
     <div class="rb"><div class="rt"><span class="st ${cls(r._st)}">${esc(r._st)}</span><h3>${esc(r._t)}</h3></div>
     <p class="mu">${esc(r._sub)}</p><p class="mu">${r._by || r._dd ? 'Demandé' + (r._by ? ' par ' + esc(r._by) : '') + (r._dd ? ' le ' + esc(r._dd) : '') : ''}</p></div>
     <div class="rr">${r._nv.length ? `<span class="nw">${pl(r._nv.length, 'nouvelle')} valeur${r._nv.length > 1 ? 's' : ''}</span>` : ''}</div></article>`).join('')
@@ -231,19 +223,16 @@ async function run(kind, ids, motif) {
       } catch (e) { res.errs.push(`${r._t} : ${e.message || e}`); }
     }
   } catch (e) { res.errs.push(e.message || String(e)); }
-  ids.forEach(id => SEL.delete(id)); TOAST = res; BUSY = false; $('#busy').hidden = true;
+  TOAST = res; BUSY = false; $('#busy').hidden = true;
   await load();
 }
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-a]'); if (!t || BUSY) return;
   const a = t.dataset.a, v = t.dataset.v, k = t.dataset.k;
-  const ids = () => v === 'bulk' ? [...SEL] : [+v];
+  const ids = () => [+v];
   if (a === 'close') { if (e.target !== t && !e.target.closest('button')) return; MODAL = null; }
-  else if (a === 'tab') { TAB = v; SEL.clear(); }
-  else if (a === 'sel') { SEL.has(+v) ? SEL.delete(+v) : SEL.add(+v); }
-  else if (a === 'all') { const vis = visible(), all = vis.every(r => SEL.has(r.id)); vis.forEach(r => all ? SEL.delete(r.id) : SEL.add(r.id)); }
-  else if (a === 'clear') SEL.clear();
+  else if (a === 'tab') TAB = v;
   else if (a === 'dir') ASC = !ASC;
   else if (a === 'dismiss') TOAST = null;
   else if (a === 'open') MODAL = {t: 'detail', ids: [+v]};
@@ -258,7 +247,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && MODAL && !BUSY) { MODAL = null; render(); } });
 $('#so').addEventListener('change', e => { SORT = e.target.value; ASC = defAsc(SORT); render(); });
-$('#q').addEventListener('input', e => { Q = e.target.value; SEL.clear(); render(); });
+$('#q').addEventListener('input', e => { Q = e.target.value; render(); });
 
 grist.ready({requiredAccess: 'full'});
 grist.onRecords(() => { clearTimeout(TM); TM = setTimeout(() => { if (!BUSY) load(); }, 400); });
